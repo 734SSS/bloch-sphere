@@ -1,0 +1,73 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bloch Küresi · Kübit Laboratuvarı</title>
+<style>
+*{box-sizing:border-box}body{background:#080f19;color:#edf5ff;margin:auto;max-width:1190px;padding:0 4% 30px;font:15px system-ui;--mint:#52eed0;--line:#253446}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:21px 0;border-bottom:1px solid var(--line)}strong{font-size:18px}b,output{color:var(--mint)}button,a,select{font:inherit;color:inherit;background:#182637;border:1px solid #304259;border-radius:9px;padding:10px 14px;cursor:pointer;text-decoration:none}button:hover,a:hover{border-color:var(--mint)}a{font-size:13px}h1{font-size:clamp(27px,4vw,39px);letter-spacing:-1.3px;margin:0}nav{margin:28px 0 20px;flex-wrap:wrap}main{display:grid;grid-template-columns:1.42fr 1fr;gap:18px}section,aside,article{border:1px solid var(--line);border-radius:18px;background:#101a28;padding:22px;min-width:0}section{display:flex;flex-direction:column;background:radial-gradient(ellipse at center,#102e40,#0c1522 72%)}canvas{width:100%;height:clamp(325px,48vh,480px);touch-action:none;cursor:grab;margin:auto}small,p{color:#a9bbce;line-height:1.55}small{font-size:13px}h2{font-size:17px;margin:0}#ket{text-align:center;font:clamp(15px,2vw,21px) monospace;color:var(--mint);padding:14px 0}.row>*{flex:1}.row button{padding:9px 4px}button.on,#go{background:var(--mint);color:#072122;font-weight:650}input{width:100%;accent-color:var(--mint);margin:17px 0}hr{border:none;border-top:1px solid var(--line);margin:19px 0}#go{width:100%;margin:13px 0 0}#bar{background:#a391ff;height:9px;border-radius:10px;overflow:hidden;margin:13px 0}#fill{background:var(--mint);height:100%}article{margin-top:18px}p{margin:8px 0}#log{overflow-wrap:anywhere;font-family:monospace;color:#c6baff}#hint{min-height:44px;font-size:14px}button:disabled{opacity:.4} @media(max-width:780px){main{grid-template-columns:1fr}section,aside,article{padding:15px}canvas{height:320px}nav{margin:16px 0}header{padding:12px 0}select{max-width:100%}}
+</style>
+<header><strong><b>◉</b> Kübit Laboratuvarı</strong><a download="bloch.html" href="./index.html">↓ Kaynak kodu</a></header>
+<nav><h1>Bloch küresi</h1><select id="mode" aria-label="Sistem"><option>Tek kübit</option><option>İki kübit · 00 ve 11 alt uzayı</option></select></nav>
+<main><section><div class="row"><h2>Durum vektörü</h2><small style="text-align:right">Sürükleyerek döndür</small></div>
+<canvas aria-label="Bloch küresinde kübitin yönü"></canvas><div id="ket"></div><div class="row" style="text-align:center"><span id="polar"></span><span id="phase"></span></div></section>
+<aside><div class="row"><h2>Başlangıç durumu</h2><button id="reset">↺ Sıfırla</button></div><div class="row" id="states" style="margin-top:13px"></div>
+<hr><h2>Kapı seç</h2><div class="row" id="gates" style="margin:14px 0"></div><p id="hint"></p>
+<div class="row"><label for="angle">Dönüş açısı</label><output style="text-align:right" id="deg"></output></div>
+<input type="range" min="-180" max="180" value="90" id="angle"><div class="row" id="angles"></div>
+<button id="go"></button><hr><h2>Ölçüm olasılıkları</h2><div id="bar"><div id="fill"></div></div><div class="row"><b id="p0"></b><span style="color:#baabff;text-align:right" id="p1"></span></div></aside></main>
+<article><div class="row"><h2>Devre</h2><button id="undo" style="flex:none">← Geri al</button></div><p id="log"></p><hr><h2>Fazı nasıl görürüm?</h2><p id="lesson"></p><small>Gösterimde ortak global faz atılır. Kutuplarda göreli faz tanımsızdır.</small></article>
+<script>
+const $=id=>document.getElementById(id),tau=Math.PI*2,D=tau/360,{sin,cos}=Math,cv=document.querySelector('canvas'),ctx=cv.getContext('2d')
+let v,historyList=[],gate=2,yaw=.67,tilt=.37,labels,frame,base
+function buttons(id,names,fn){$(id).replaceChildren(...names.map((s,i)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>fn(i);return b}))}
+function rotate([x,y,z],g,t){
+ let c=cos(t),s=sin(t)
+ return [[x,c*y-s*z,s*y+c*z],[c*x+s*z,y,c*z-s*x],[c*x-s*y,s*x+c*y,z],[z,-y,x]][g]
+}
+function sphere(){
+ let w=cv.clientWidth,h=cv.clientHeight,r=Math.min(w*.39,h*.386),k=devicePixelRatio
+ cv.width=w*k;cv.height=h*k;ctx.setTransform(k,0,0,k,w*k/2,h*k/2)
+ function project([x,y,z]){let d=x*cos(yaw)+y*sin(yaw);return [r*(y*cos(yaw)-x*sin(yaw)),r*(d*sin(tilt)-z*cos(tilt)),d*cos(tilt)+z*sin(tilt)]}
+ function line(a,b,col,n=1){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=col;ctx.lineWidth=n;ctx.stroke()}
+ function circle(x,y,s,color){ctx.beginPath();ctx.arc(x,y,s,0,tau);ctx.fillStyle=color;ctx.fill()}
+ let grad=ctx.createRadialGradient(-r*.38,-r*.42,0,0,0,r);grad.addColorStop(0,'#28678355');grad.addColorStop(.85,'#14334b55');grad.addColorStop(1,'#509eb944');circle(0,0,r,grad);ctx.strokeStyle='#638ca5';ctx.stroke()
+ function curve(f,n,col){let a=project(f(0));for(let i=1;i<=100;i++){let b=project(f(i*tau/100));line(a,b,b[2]<0?'#57759144':col,n);a=b}}
+ for(let j=-3;j<=3;j++){let t=j*tau/16;curve(a=>[cos(t)*cos(a),cos(t)*sin(a),sin(t)],j?1:1.6,j?'#5683a066':'#84aec7')}
+ for(let j=0;j<8;j++)curve(a=>[cos(a)*cos(j*tau/16),cos(a)*sin(j*tau/16),sin(a)],1,'#5683a066')
+ ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.textBaseline='middle'
+ ;[[1,0,0],[0,1,0],[0,0,1]].forEach((u,i)=>{let at=t=>project(u.map(m=>m*t));line(at(-1.06),at(1.09),'#91aec6aa');ctx.fillStyle='#e1efff';ctx.fillText(['X','Y',labels[0]][i],...at(1.19).slice(0,2));if(i==2)ctx.fillText(labels[1],...at(-1.19).slice(0,2))})
+ let p=project(v),q=project([v[0],v[1],0]);ctx.setLineDash([4,4]);line(q,p,'#af9bff');line([0,0],q,'#af9bff');ctx.setLineDash([])
+ ctx.shadowColor='#49ffcf';ctx.shadowBlur=12;line([0,0],p,'#52eed0',3);circle(...p.slice(0,2),6,'#62ffda');circle(0,0,3,'white')
+}
+function show(){
+ let z=Math.max(-1,Math.min(1,v[2])),a=(1+z)/2,b=1-a,t=Math.acos(z)/D,f=Math.round(Math.atan2(v[1],v[0])/D+360)%360,pole=Math.min(a,b)<1e-12
+ $('polar').textContent='θ = '+t.toFixed(1)+'°';$('phase').textContent='φ = '+(pole?'tanımsız':f+'°')
+ let m=x=>Math.sqrt(x).toFixed(3),sign=({0:' + ',90:' + i·',180:' − ',270:' − i·'})[f]||' + exp(i·'+f+'°)·'
+ $('ket').textContent='|ψ⟩ = '+(pole?labels[+(b>a)]:m(a)+labels[0]+sign+m(b)+labels[1])
+ $('fill').style.width=a*100+'%';$('p0').textContent=labels[0]+'  %'+(a*100).toFixed(1);$('p1').textContent=labels[1]+'  %'+(b*100).toFixed(1)
+ $('log').textContent=[base,...historyList.map(h=>h.name)].join(' → ');$('undo').disabled=!historyList.length;sphere()
+}
+function start(i){cancelAnimationFrame(frame);historyList=[];base=$('states').children[i].textContent;v=[[0,0,1],[0,0,-1],[1,0,0],[.96,0,-.28]][i];show()}
+function mode(){
+ let pair=$('mode').selectedIndex;labels=pair?['|00⟩','|11⟩']:['|0⟩','|1⟩']
+ buttons('states',[...labels,'|+⟩','0.6 / 0.8'],start)
+ $('lesson').textContent=pair?'Bu küre 00 ve 11 alt uzayını gösterir. Kapılar bu iki durum üzerinde mantıksal işlemlerdir. 0.6 / 0.8 başlangıcında tek bir fiziksel kübite Rz(90°) uygulamak 11 genliğini 0.8i yapar. Sıfırlayıp 180° dene. |+⟩ burada 00 ve 11’in eşit, aynı fazlı süperpozisyonudur.':'|+⟩ ile başla. Rz(180°) uyguladığında ok ters yöne döner. Olasılıklar hâlâ %50. Şimdi H uygula ve sonucun neden %100 bir olduğunu gözle. Karşılaştırmak için |+⟩ seçip doğrudan H uygula.'
+ start(pair?3:2)
+}
+let names=['Rx','Ry','Rz','H']
+function selectGate(i){
+ gate=i;Array.from($('gates').children).forEach((b,j)=>b.classList.toggle('on',j==i))
+ $('hint').textContent=['X ekseni etrafında döndürür. Kuzey kutbundan +90° dönüş oku −Y yönüne taşır.','Y ekseni etrafında döndürür. Kuzey kutbundan +90° dönüş oku +X yönüne taşır.','Z ekseni etrafında döndürür. Göreli faz değişir, ölçüm olasılıkları aynı kalır.','Hadamard, X ve Z bileşenlerini değiş tokuş eder. Faz farkını ölçümde görebilirsin.'][i]
+ $('angle').disabled=i==3;for(let b of $('angles').children)b.disabled=i==3;update()
+}
+function update(){let d=gate==3?'':$('angle').value+'°';$('deg').textContent=d||'Sabit';$('go').textContent=names[gate]+(d?'('+d+')':'')+' uygula'}
+$('go').onclick=()=>{
+ cancelAnimationFrame(frame);let from=historyList.at(-1)?.end||v,g=gate,t=+$('angle').value*D,end=rotate(from,g,t),time=performance.now()
+ historyList.push({from,end,name:$('go').textContent.split(' ')[0]})
+ function step(now){let u=Math.min(1,(now-time)/510);v=rotate(from,g,t*u);show();if(u<1)frame=requestAnimationFrame(step)}
+ if(g==3||matchMedia('(prefers-reduced-motion: reduce)').matches){v=end;show()}else frame=requestAnimationFrame(step)
+}
+$('undo').onclick=()=>{cancelAnimationFrame(frame);v=historyList.pop().from;show()}
+$('reset').onclick=()=>{yaw=.67;tilt=.37;mode()}
+$('angle').oninput=update;$('mode').onchange=mode
+buttons('gates',names,selectGate);buttons('angles',['−90°','45°','90°','180°'],i=>{$('angle').value=[-90,45,90,180][i];update()})
+cv.onpointerdown=e=>cv.setPointerCapture(e.pointerId)
+cv.onpointermove=e=>{if(cv.hasPointerCapture(e.pointerId)){yaw-=e.movementX*.01;tilt=Math.min(1.3,Math.max(-1.3,tilt+e.movementY*.01));sphere()}}
+selectGate(2);mode();window.onresize=sphere
+</script></html>
